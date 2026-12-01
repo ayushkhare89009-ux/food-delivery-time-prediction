@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Delivery Time Predictor · Gradient Descent</title>
+  <meta name="description" content="Food delivery time prediction with multiple linear regression trained by hand-written batch gradient descent." />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%234f46e5'/%3E%3Ctext x='50' y='70' font-size='58' text-anchor='middle' fill='white' font-family='Georgia'%3E%E2%88%82%3C/text%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="style.css" />
+  <script src="chart.umd.min.js"></script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand" href="#top">
+        <span class="brand-mark">∂</span>
+        <span>Delivery<span class="brand-accent">GD</span></span>
+      </a>
+      <nav class="nav" aria-label="Sections">
+        <a href="#predict">Predict</a>
+        <a href="#training">Gradient descent</a>
+        <a href="#performance">Performance</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container" id="top">
+    <section class="hero">
+      <p class="eyebrow">Multiple linear regression · trained from scratch</p>
+      <h1>Food delivery time, predicted —<br class="hero-break" /> and the math shown.</h1>
+      <p class="hero-copy">
+        A 9-weight linear model trained with hand-written batch gradient descent.
+        Enter an order to get a prediction, then step through the actual parameter
+        updates that produced the model.
+      </p>
+      <div class="hero-tags">
+        <span class="pill" id="hero-iterations">Loading training run…</span>
+        <span class="pill" id="hero-features">— features</span>
+        <span class="pill" id="hero-r2">R² —</span>
+      </div>
+    </section>
+
+    <div class="load-error" id="load-error" role="alert" hidden></div>
+
+    <!-- ============================ Prediction ============================ -->
+    <section class="section" id="predict">
+      <div class="section-head">
+        <div>
+          <p class="eyebrow">Section 01</p>
+          <h2>Predict a delivery</h2>
+        </div>
+        <p class="section-note">The output is computed live from the learned weights and bias.</p>
+      </div>
+
+      <div class="predict-grid">
+        <form class="card form-card" id="predict-form" novalidate>
+          <div class="field-grid">
+            <label class="field" for="distance">
+              <span class="field-label">Distance <em>km</em></span>
+              <input id="distance" name="distance" type="number" min="0.1" max="100" step="0.1" value="6.5" required />
+            </label>
+            <label class="field" for="prep">
+              <span class="field-label">Preparation time <em>min</em></span>
+              <input id="prep" name="preparation" type="number" min="0" max="180" step="1" value="15" required />
+            </label>
+            <label class="field" for="traffic">
+              <span class="field-label">Traffic level</span>
+              <select id="traffic" name="traffic" required>
+                <option value="Low">Low</option>
+                <option value="Medium" selected>Medium</option>
+                <option value="High">High</option>
+              </select>
+            </label>
+            <label class="field" for="weather">
+              <span class="field-label">Weather</span>
+              <select id="weather" name="weather" required>
+                <option value="Clear" selected>Clear</option>
+                <option value="Foggy">Foggy</option>
+                <option value="Rainy">Rainy</option>
+                <option value="Snowy">Snowy</option>
+                <option value="Windy">Windy</option>
+              </select>
+            </label>
+            <label class="field" for="experience">
+              <span class="field-label">Courier experience <em>years</em></span>
+              <input id="experience" name="experience" type="number" min="0" max="50" step="0.5" value="3" required />
+            </label>
+          </div>
+          <button class="btn-primary" id="predict-btn" type="submit">Predict delivery time</button>
+          <p class="form-error" id="predict-error" role="alert" hidden></p>
+        </form>
+
+        <aside class="card result-card" aria-live="polite">
+          <div class="result-top">
+            <p class="result-label">Estimated delivery time</p>
+            <span class="result-badge">Model output</span>
+          </div>
+          <p class="result-value">
+            <span id="prediction-value">--</span><span class="result-unit">min</span>
+          </p>
+          <p class="result-note" id="prediction-note">
+            Fill in the order details and run the model.
+          </p>
+          <div class="result-meta">
+            <div>
+              <span>Test RMSE</span>
+              <strong id="result-rmse">—</strong>
+            </div>
+            <div>
+              <span>Features</span>
+              <strong>9 weights + bias</strong>
+            </div>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- ========================= Gradient descent ========================= -->
+    <section class="section" id="training">
+      <div class="section-head">
+        <div>
+          <p class="eyebrow">Section 02 · the core</p>
+          <h2>Inside gradient descent</h2>
+        </div>
+        <p class="section-note">Every value below is read from the saved training record — nothing is simulated.</p>
+      </div>
+
+      <div class="gd-top">
+        <article class="card chart-card gd-loss">
+          <div class="card-head">
+            <div>
+              <h3>Loss vs iterations</h3>
+              <p>Mean squared error after each full-batch update.</p>
+            </div>
+            <label class="toggle">
+              <input type="checkbox" id="log-scale" checked />
+              <span>Log scale</span>
+            </label>
+          </div>
+          <div class="chart-wrap chart-tall">
+            <canvas id="loss-chart" aria-label="Loss versus iterations chart"></canvas>
+          </div>
+          <div class="chart-foot">
+            <span>Initial loss <strong id="initial-loss">—</strong></span>
+            <span>Final loss <strong id="final-loss">—</strong></span>
+            <span>Reduction <strong id="loss-reduction">—</strong></span>
+          </div>
+        </article>
+
+        <article class="card stats-card">
+          <h3>Training run</h3>
+          <dl class="stat-list">
+            <div><dt>Iterations</dt><dd id="stat-iterations">—</dd></div>
+            <div><dt>Learning rate α</dt><dd id="stat-lr">—</dd></div>
+            <div><dt>Train / test rows</dt><dd id="stat-rows">—</dd></div>
+            <div><dt>Parameters</dt><dd id="stat-params">—</dd></div>
+            <div><dt>Initial loss</dt><dd id="stat-initial">—</dd></div>
+            <div><dt>Final loss</dt><dd id="stat-final">—</dd></div>
+            <div><dt>Training time</dt><dd id="stat-time">—</dd></div>
+          </dl>
+          <p class="hint">
+            Numeric features are standardized before training. One-hot columns drop the
+            baseline category (<span id="baseline-note">—</span>).
+          </p>
+        </article>
+      </div>
+
+      <article class="card step-card">
+        <div class="card-head">
+          <div>
+            <h3>Step-by-step parameter update</h3>
+            <p>Scrub through the saved checkpoints to inspect one real gradient step.</p>
+          </div>
+          <span class="iteration-badge" id="snapshot-iteration">Iteration —</span>
+        </div>
+
+        <div class="slider-row">
+          <button class="btn-ghost" id="prev-step" type="button" aria-label="Previous checkpoint">←</button>
+          <input type="range" id="step-slider" min="0" max="0" value="0" aria-label="Training checkpoint" />
+          <button class="btn-ghost" id="next-step" type="button" aria-label="Next checkpoint">→</button>
+        </div>
+
+        <div class="balance-row">
+          <div><span>Loss before step</span><strong id="loss-before">—</strong></div>
+          <div><span>Loss after step</span><strong id="loss-after">—</strong></div>
+          <div><span>Learning rate</span><strong id="step-lr">—</strong></div>
+        </div>
+
+        <div class="formula-box">
+          <p class="formula-title">The update rule</p>
+          <p class="formula">ŷ = b + Σ w<sub>j</sub>x<sub>j</sub> &nbsp;&nbsp;·&nbsp;&nbsp; L = (1/n) Σ (ŷ<sub>i</sub> − y<sub>i</sub>)²</p>
+          <p class="formula">∂L/∂w<sub>j</sub> = (2/n) Σ (ŷ<sub>i</sub> − y<sub>i</sub>) x<sub>ij</sub> &nbsp;&nbsp;&nbsp; ∂L/∂b = (2/n) Σ (ŷ<sub>i</sub> − y<sub>i</sub>)</p>
+          <p class="formula formula-accent">w<sub>j</sub> ← w<sub>j</sub> − α · ∂L/∂w<sub>j</sub> &nbsp;&nbsp;&nbsp; b ← b − α · ∂L/∂b</p>
+        </div>
+
+        <div class="table-wrap">
+          <table class="calc-table">
+            <thead>
+              <tr>
+                <th scope="col">Parameter</th>
+                <th scope="col">Weight w<sub>j</sub></th>
+                <th scope="col">Gradient ∂L/∂w<sub>j</sub></th>
+                <th scope="col">α · gradient</th>
+                <th scope="col">Updated w<sub>j</sub></th>
+              </tr>
+            </thead>
+            <tbody id="calc-body">
+              <tr><td colspan="5" class="empty-cell">Loading checkpoints…</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="hint">
+          Values are in the standardized feature space used for training. A checkpoint is
+          saved every 40 iterations; the bias row uses ∂L/∂b and is listed last. Updated
+          weight = current weight − α × gradient. On narrow screens the table scrolls sideways.
+        </p>
+      </article>
+
+      <div class="chart-grid">
+        <article class="card chart-card">
+          <div class="card-head">
+            <div>
+              <h3>Parameter evolution</h3>
+              <p>Weights use the left axis, bias the right. Click a legend entry to toggle it.</p>
+            </div>
+          </div>
+          <div class="chart-wrap">
+            <canvas id="param-chart" aria-label="Parameter evolution chart"></canvas>
+          </div>
+        </article>
+
+        <article class="card chart-card">
+          <div class="card-head">
+            <div>
+              <h3>Actual vs predicted</h3>
+              <p>Held-out test orders; the dashed line is a perfect prediction.</p>
+            </div>
+          </div>
+          <div class="chart-wrap">
+            <canvas id="scatter-chart" aria-label="Actual versus predicted delivery times"></canvas>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <!-- ============================ Performance =========================== -->
+    <section class="section" id="performance">
+      <div class="section-head">
+        <div>
+          <p class="eyebrow">Section 03</p>
+          <h2>Model performance</h2>
+        </div>
+        <p class="section-note" id="test-count">Evaluated on the held-out test split.</p>
+      </div>
+
+      <div class="metrics-grid">
+        <article class="card metric-card">
+          <p class="metric-label">MAE</p>
+          <p class="metric-value" id="metric-mae">—</p>
+          <p class="metric-desc">Mean absolute error · minutes</p>
+        </article>
+        <article class="card metric-card">
+          <p class="metric-label">MSE</p>
+          <p class="metric-value" id="metric-mse">—</p>
+          <p class="metric-desc">Mean squared error · min²</p>
+        </article>
+        <article class="card metric-card">
+          <p class="metric-label">RMSE</p>
+          <p class="metric-value" id="metric-rmse">—</p>
+          <p class="metric-desc">Root mean squared error · minutes</p>
+        </article>
+        <article class="card metric-card metric-card-accent">
+          <p class="metric-label">R² score</p>
+          <p class="metric-value" id="metric-r2">—</p>
+          <p class="metric-desc">Share of delivery-time variance explained</p>
+        </article>
+      </div>
+
+      <article class="card dataset-card">
+        <div>
+          <h3>Dataset &amp; setup</h3>
+          <p class="hint">
+            Source: <code>data/Food_Delivery_Times.csv</code>. The model uses distance,
+            preparation time, traffic level, weather and courier experience to predict
+            <code>Delivery_Time_min</code>. Rows with missing required values are removed
+            before an 80/20 train-test split.
+          </p>
+        </div>
+        <dl class="dataset-stats" id="dataset-stats">
+          <div><dt>Rows used</dt><dd>—</dd></div>
+          <div><dt>Dropped rows</dt><dd>—</dd></div>
+          <div><dt>Target mean</dt><dd>—</dd></div>
+          <div><dt>Target range</dt><dd>—</dd></div>
+        </dl>
+      </article>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <p>Multiple linear regression · batch gradient descent implemented in NumPy.</p>
+      <p class="footer-meta" id="footer-meta">FastAPI + Chart.js</p>
+    </div>
+  </footer>
+
+  <script src="script.js"></script>
+</body>
+</html>
